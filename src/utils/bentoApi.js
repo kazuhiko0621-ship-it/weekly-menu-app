@@ -106,6 +106,20 @@ export async function fetchBentoLogForDates(dateKeys) {
   return data ?? []
 }
 
+// 食べた日を修正する(在庫数は変えない)。
+// 消費ボタンを押し忘れて翌日に登録した、といった場合の訂正用。
+export async function updateBentoLogDate(id, eatenOn) {
+  if (!id || !eatenOn) return null
+  const { data, error } = await supabase
+    .from('bento_log')
+    .update({ eaten_on: eatenOn })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
 // 記録を1件削除する(在庫は戻さない)
 export async function deleteBentoLogEntry(id) {
   const { error } = await supabase.from('bento_log').delete().eq('id', id)

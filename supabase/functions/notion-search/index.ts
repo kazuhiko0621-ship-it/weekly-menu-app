@@ -61,6 +61,24 @@ function extractOptions(prop: any) {
   return { name: prop.name ?? undefined, type: prop.type, options: [] }
 }
 
+// レシピの写真はページの「カバー画像」として保存されている。
+// カバーはページ取得のレスポンスに最初から含まれるため、追加のAPI呼び出しは不要。
+// ただし type: 'file'(Notionにアップロードした画像)のURLは署名付きで
+// 1時間程度で失効するので、クライアント側でキャッシュしてはいけない。
+function getCoverUrl(page: any): string | null {
+  const c = page?.cover
+  if (!c) return null
+  if (c.type === 'external') return c.external?.url ?? null
+  if (c.type === 'file') return c.file?.url ?? null
+  return null
+}
+
+// ページのアイコン(絵文字)。写真がないレシピのカードで代わりに表示する。
+function getIconEmoji(page: any): string | null {
+  const i = page?.icon
+  return i?.type === 'emoji' ? (i.emoji ?? null) : null
+}
+
 function findTitlePropName(properties: Record<string, any>) {
   const entry = Object.entries(properties).find(([, p]: any) => p.type === 'title')
   return entry ? entry[0] : null
@@ -85,6 +103,9 @@ serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}))
     const mode = body.mode ?? 'search'
+    // 写真(カバー画像)を返すかどうか。署名付きURLは1件1.5KB前後あるので、
+    // 文字だけのリスト表示のときは転送しない(外出時の通信量対策)。
+    const withCover = body.withCover === true
 
     const db = await fetchSchema()
     const properties = db.properties ?? {}
@@ -139,6 +160,7 @@ serve(async (req) => {
             url: page.url,
             category: categories.join(', '),
             categories,
+            ...(withCover ? { cover: getCoverUrl(page), emoji: getIconEmoji(page) } : {}),
           })
         }
         cursor = data.has_more ? data.next_cursor : undefined
@@ -209,7 +231,14 @@ serve(async (req) => {
       const name = titleProp ? getPlainText(page.properties[titleProp]) : ''
       const category = getPlainText(page.properties[CATEGORY_PROP_NAME])
       const rating = getPlainText(page.properties[RATING_PROP_NAME])
-      return { id: page.id, name, url: page.url, category, rating }
+      return {
+        id: page.id,
+        name,
+        url: page.url,
+        category,
+        rating,
+        ...(withCover ? { cover: getCoverUrl(page), emoji: getIconEmoji(page) } : {}),
+      }
     })
 
     return json({ results })

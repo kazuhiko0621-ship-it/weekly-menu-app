@@ -53,7 +53,7 @@ export default function BentoScreen({ onSummaryChange, onConsumed }) {
           }}
         />
       )}
-      {sub === 'log' && <BentoLogList refreshKey={logKey} />}
+      {sub === 'log' && <BentoLogList refreshKey={logKey} onChanged={onConsumed} />}
       {sub === 'register' && (
         <BentoRegisterForm
           onMessage={setMessage}

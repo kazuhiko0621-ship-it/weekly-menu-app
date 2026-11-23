@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { DeleteIcon } from './ActionIcons.jsx'
-import { fetchBentoLog, deleteBentoLogEntry } from '../utils/bentoApi.js'
+import { DeleteIcon, EditIcon } from './ActionIcons.jsx'
+import { fetchBentoLog, deleteBentoLogEntry, updateBentoLogDate } from '../utils/bentoApi.js'
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土']
 
@@ -10,8 +10,11 @@ function formatDay(dateStr) {
 }
 
 // 弁当ログ(サブタブ3)。食べた記録を日付ごとにまとめて表示する。
-export default function BentoLogList({ refreshKey }) {
+// 日付は行ごとに修正できる(消費ボタンを押し忘れて翌日に登録した場合などの訂正用)。
+export default function BentoLogList({ refreshKey, onChanged }) {
   const [rows, setRows] = useState(undefined)
+  const [editingId, setEditingId] = useState(null)
+  const [savingId, setSavingId] = useState(null)
 
   function load() {
     fetchBentoLog()
@@ -32,12 +35,33 @@ export default function BentoLogList({ refreshKey }) {
     return Array.from(byDate.entries()).map(([date, items]) => ({ date, items }))
   }, [rows])
 
+  async function handleDateChange(row, nextDate) {
+    if (!nextDate || nextDate === row.eaten_on) {
+      setEditingId(null)
+      return
+    }
+    setSavingId(row.id)
+    // 先に画面を更新しておく(別の日付グループへ移動する)
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, eaten_on: nextDate } : r)))
+    try {
+      await updateBentoLogDate(row.id, nextDate)
+      onChanged?.() // 献立画面の「食べた弁当」表示も更新する
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSavingId(null)
+      setEditingId(null)
+      load()
+    }
+  }
+
   async function handleDelete(row) {
     if (!window.confirm(`「${row.name}」(${formatDay(row.eaten_on)})の記録を削除しますか？\n在庫は戻りません。`))
       return
     setRows((prev) => prev.filter((r) => r.id !== row.id))
     try {
       await deleteBentoLogEntry(row.id)
+      onChanged?.()
     } finally {
       load()
     }
@@ -79,6 +103,29 @@ export default function BentoLogList({ refreshKey }) {
                 ) : (
                   <span className="bento-log-name">{r.name}</span>
                 )}
+
+                {editingId === r.id ? (
+                  <input
+                    type="date"
+                    className="bento-log-date-input"
+                    defaultValue={r.eaten_on}
+                    autoFocus
+                    disabled={savingId === r.id}
+                    onChange={(e) => handleDateChange(r, e.target.value)}
+                    onBlur={() => setEditingId(null)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm"
+                    onClick={() => setEditingId(r.id)}
+                    aria-label="食べた日を変更"
+                    title="食べた日を変更"
+                  >
+                    <EditIcon />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="icon-btn icon-btn-danger icon-btn-sm"

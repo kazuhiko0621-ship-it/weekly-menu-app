@@ -43,8 +43,10 @@ export default function App() {
     return <div className="app-shell"><LoginScreen /></div>
   }
   if (editingDay) {
+    // 編集画面だけはPCで幅を広げる(写真つきカードを多く並べられるようにするため)。
+    // 献立カレンダー等のレイアウトには影響させない。
     return (
-      <div className="app-shell">
+      <div className="app-shell app-shell-wide">
         <MealEditScreen day={editingDay} onBack={() => { setEditingDay(null); bumpRefresh() }} />
       </div>
     )

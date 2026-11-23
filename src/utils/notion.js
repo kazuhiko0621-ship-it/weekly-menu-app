@@ -26,10 +26,16 @@ export async function fetchBentoRecipes() {
 }
 
 // タイトル部分一致 + カテゴリー/評価での絞り込み検索
-export async function searchNotionRecipes({ query = '', categories = [], ratings = [] }) {
+// withCover: true のときだけ写真(Notionのページカバー)のURLも受け取る。
+export async function searchNotionRecipes({
+  query = '',
+  categories = [],
+  ratings = [],
+  withCover = false,
+}) {
   if (!query.trim() && categories.length === 0 && ratings.length === 0) return []
   const { data, error } = await supabase.functions.invoke('notion-search', {
-    body: { mode: 'search', query, categories, ratings },
+    body: { mode: 'search', query, categories, ratings, withCover },
   })
   if (error) {
     console.error('notion-search error', error)

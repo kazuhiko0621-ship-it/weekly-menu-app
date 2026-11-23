@@ -45,31 +45,54 @@ function getCurrentPosition() {
 // Googleから返ってきたエラーを、画面に出せる日本語メッセージに翻訳する。
 // 以前はconsole.errorに出すだけで[]を返していたため、
 // 「検索結果0件」と「APIが止まっている」の区別が画面上でつかなかった。
-function describePlacesError(status, data) {
-  const raw = data?.error?.message ?? ''
+// Google API共通のエラー理由コード(google.rpc.ErrorInfo の reason)ごとの説明。
+// メッセージ本文の文字列一致より、このコードを見るほうが確実。
+const REASON_MESSAGES = {
+  BILLING_DISABLED:
+    '請求先アカウントが無効です。無料トライアル終了後に起こる典型的な状態です。カードを再登録すれば復旧します(月1万件まで無料)。',
+  ACCOUNT_STATE_INVALID:
+    '請求先アカウントまたはプロジェクトが無効な状態です。無料トライアル終了・支払い停止が原因のことが多いです。',
+  CONSUMER_SUSPENDED: 'プロジェクトが停止されています。Google Cloudの通知メールを確認してください。',
+  CONSUMER_INVALID: 'プロジェクトが見つからないか削除されています。',
+  SERVICE_DISABLED: 'Places API (New) がプロジェクトで有効になっていません。',
+  API_KEY_SERVICE_BLOCKED: 'APIキーのAPI制限でPlaces API (New)が許可されていません。',
+  API_KEY_HTTP_REFERRER_BLOCKED: 'APIキーのHTTPリファラー制限でブロックされました。',
+  API_KEY_INVALID: 'APIキーが無効です。キーが削除・再生成された可能性があります。',
+  API_KEY_EXPIRED: 'APIキーの有効期限が切れています。',
+  RATE_LIMIT_EXCEEDED: 'レート上限に達しました。',
+  RESOURCE_EXHAUSTED: '無料枠またはクォータの上限に達しました。',
+}
+
+function describePlacesError(status, data, rawBody) {
+  const raw = data?.error?.message || rawBody || ''
   const reason = data?.error?.details?.find((d) => d.reason)?.reason ?? ''
   const lower = raw.toLowerCase()
 
+  // 1) 理由コードが取れたらそれを最優先で使う
+  if (reason && REASON_MESSAGES[reason]) {
+    return { code: reason, message: REASON_MESSAGES[reason], raw }
+  }
+  // 2) 理由コードが無い場合はメッセージ本文から推測する
   if (lower.includes('billing')) {
-    return {
-      code: 'BILLING_DISABLED',
-      message: 'Google Cloudの請求先アカウントが有効になっていません(無料トライアル終了後によく起こります)。',
-      raw,
-    }
+    return { code: 'BILLING_DISABLED', message: REASON_MESSAGES.BILLING_DISABLED, raw }
   }
   if (lower.includes('referer') || lower.includes('referrer')) {
-    return { code: 'REFERER_BLOCKED', message: 'APIキーのHTTPリファラー制限でブロックされました。', raw }
+    return { code: 'API_KEY_HTTP_REFERRER_BLOCKED', message: REASON_MESSAGES.API_KEY_HTTP_REFERRER_BLOCKED, raw }
   }
-  if (reason === 'API_KEY_SERVICE_BLOCKED' || lower.includes('has not been used in project') || lower.includes('is disabled')) {
-    return { code: 'API_DISABLED', message: 'Places API (New) が無効、またはAPIキーの制限で許可されていません。', raw }
+  if (lower.includes('has not been used in project') || lower.includes('is disabled')) {
+    return { code: 'SERVICE_DISABLED', message: REASON_MESSAGES.SERVICE_DISABLED, raw }
   }
   if (status === 429 || lower.includes('quota') || lower.includes('resource_exhausted')) {
-    return { code: 'QUOTA', message: '無料枠またはクォータの上限に達しました。', raw }
+    return { code: 'RESOURCE_EXHAUSTED', message: REASON_MESSAGES.RESOURCE_EXHAUSTED, raw }
   }
-  if (status === 403) {
-    return { code: 'FORBIDDEN', message: `Googleにリクエストを拒否されました(403)。${raw}`, raw }
+  // 3) どれにも当てはまらない場合は、生のレスポンスをそのまま見せる
+  return {
+    code: reason || `HTTP_${status}`,
+    message: raw
+      ? `Googleからの応答: ${raw}`
+      : `HTTP ${status} が返りましたが、エラー内容が空でした。`,
+    raw,
   }
-  return { code: 'UNKNOWN', message: `検索に失敗しました(HTTP ${status})。${raw}`, raw }
 }
 
 // 戻り値は { results, error } 。errorがnullでなければ「0件」ではなく「失敗」。
@@ -110,10 +133,18 @@ export async function searchRestaurants(query) {
       },
       body: JSON.stringify(body),
     })
-    const data = await res.json().catch(() => null)
+    // JSONで来ない403(ゲートウェイがHTMLを返す等)でも内容を拾えるよう、
+    // まずテキストで受け取ってからJSONとして解釈する。
+    const rawBody = await res.text()
+    let data = null
+    try {
+      data = JSON.parse(rawBody)
+    } catch {
+      data = null
+    }
     if (!res.ok) {
-      const error = describePlacesError(res.status, data)
-      console.error('places autocomplete error', res.status, error.code, data)
+      const error = describePlacesError(res.status, data, rawBody.slice(0, 300))
+      console.error('places autocomplete error', res.status, error.code, rawBody)
       return { results: [], error }
     }
     const results = (data.suggestions ?? [])
