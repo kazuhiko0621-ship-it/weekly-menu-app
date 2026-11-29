@@ -12,7 +12,8 @@ import { fetchNotionMeta } from '../utils/notion.js'
 // ヘッダー・タブ・登録済み一覧は画面上部に固定し、
 // 検索条件・検索結果だけがスクロールする。
 export default function MealEditScreen({ day, onBack }) {
-  const [activeSlot, setActiveSlot] = useState('breakfast')
+  // 編集する機会がいちばん多いのは夜なので、既定で夜タブを開く
+  const [activeSlot, setActiveSlot] = useState('dinner')
   const [meals, setMeals] = useState([])
   const [notionMeta, setNotionMeta] = useState(null)
   const [loading, setLoading] = useState(true)
