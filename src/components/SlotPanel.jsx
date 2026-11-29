@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import NotionIcon from './NotionIcon.jsx'
 import ManualIcon from './ManualIcon.jsx'
+import { loadViewMode, saveViewMode } from '../utils/viewMode.js'
 import { searchNotionRecipes } from '../utils/notion.js'
 import { searchHistoryMeals, EACH_SOURCE } from '../utils/mealsApi.js'
 import { searchRestaurants, formatDistance } from '../utils/places.js'
@@ -11,25 +12,6 @@ function modeFromSource(source) {
   return 'recipe'
 }
 
-// 検索結果の表示モード。外出時の通信量を抑えたいので既定は文字のみの「リスト」。
-// 写真モードを選んだときだけNotionのカバー画像を取得・表示する。
-const VIEW_KEY = 'menu-app:recipe-view'
-
-function loadViewMode() {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'card' ? 'card' : 'list'
-  } catch {
-    return 'list'
-  }
-}
-
-function saveViewMode(v) {
-  try {
-    localStorage.setItem(VIEW_KEY, v)
-  } catch {
-    // プライベートブラウズ等で保存できなくても動作には影響しない
-  }
-}
 
 // 1つの登録枠(献立の朝/昼/夜、または食べたいものリスト)の検索・登録パネル。
 // 「レシピ / 外食 / (各自)」をタブで切り替え、モードごとに検索条件・検索結果を出し分ける。

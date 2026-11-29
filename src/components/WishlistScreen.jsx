@@ -68,7 +68,13 @@ export default function WishlistScreen({ onAddNew, refreshKey }) {
           {items.map((item) => {
             const isDining = item.source === 'dining'
             const linkUrl = item.notion_url || (isDining && item.place_id ? mapsUrlForPlace(item.name, item.place_id) : null)
-            const icon = isDining ? '📍' : item.notion_url ? <NotionIcon /> : <ManualIcon />
+            const icon = isDining
+              ? '📍'
+              : item.source === 'youtube'
+                ? '▶️'
+                : item.notion_url
+                  ? <NotionIcon />
+                  : <ManualIcon />
             return (
               <div className="popular-row" key={item.id}>
                 <div className="wishlist-row-main">

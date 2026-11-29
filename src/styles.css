@@ -1599,3 +1599,148 @@ button { font-family: var(--font-sans); }
   text-decoration: none;
   color: var(--on-surface);
 }
+
+/* ===========================================================
+   発掘タブ / 新作タブ
+   =========================================================== */
+
+/* サブタブが4つになったので、狭い画面では横スクロールさせる */
+.m3-tabs-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.m3-tabs-scroll::-webkit-scrollbar { display: none; }
+.m3-tabs-scroll .m3-tab { flex: 1 0 auto; min-width: 84px; white-space: nowrap; }
+
+.discover-head { padding: 10px 12px 6px; }
+.discover-view, .videos-view { padding-bottom: 88px; }
+
+/* 操作結果の通知。タップで消える。 */
+.discover-note {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 0 12px 8px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.discover-list { display: flex; flex-direction: column; padding: 0 12px; }
+.discover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 10px;
+  padding: 0 12px;
+  align-items: start;
+}
+@media (min-width: 768px) {
+  .discover-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+}
+
+.discover-row {
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface);
+}
+.discover-row:last-child { border-bottom: none; }
+
+.discover-card {
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  box-shadow: var(--elev-1);
+  overflow: hidden;
+}
+
+.discover-tap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.discover-row .discover-tap { padding: 10px 2px; }
+
+.discover-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.discover-card .discover-body { padding: 8px 10px 10px; }
+
+.discover-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--on-surface);
+}
+.discover-card .discover-name { display: block; font-size: 13.5px; }
+
+/* なぜこのレシピが出てきたのかを示すチップ。
+   おすすめの根拠が見えないと納得感がないため必ず表示する。 */
+.discover-reasons { display: flex; flex-wrap: wrap; gap: 4px; }
+.reason-chip {
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+}
+.reason-new { background: #e6f4ea; color: #137333; }       /* 未挑戦 */
+.reason-rating { background: #fef7e0; color: #b06000; }     /* 高評価 */
+.reason-season { background: #e8f0fe; color: #1967d2; }     /* 今が旬 */
+
+.discover-more { padding: 12px; text-align: center; }
+
+/* ── 新作(YouTube) ── */
+.channel-panel {
+  margin: 0 12px 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+}
+.channel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.channel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-count { font-size: 11px; color: var(--on-surface-variant); flex-shrink: 0; }
+
+.video-list { display: flex; flex-direction: column; padding: 0 12px; }
+.video-row { border-bottom: 1px solid var(--outline-variant); padding: 10px 0; }
+.video-row:last-child { border-bottom: none; }
+
+.video-tap { display: flex; gap: 10px; text-decoration: none; align-items: flex-start; }
+.video-thumb {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  background: var(--surface-container-high);
+}
+.video-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.video-title {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--on-surface);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.video-meta { font-size: 11.5px; color: var(--on-surface-variant); }
+.video-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+
+@media (min-width: 768px) {
+  .video-thumb { width: 168px; }
+  .video-title { font-size: 15px; }
+}

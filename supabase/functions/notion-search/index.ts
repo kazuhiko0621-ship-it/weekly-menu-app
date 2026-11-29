@@ -17,6 +17,7 @@ const NOTION_VERSION = '2022-06-28'
 const CATEGORY_PROP_NAME = 'カテゴリー'
 const RATING_PROP_NAME = '評価'
 const BENTO_PROP_NAME = '弁当'
+const SEASON_PROP_NAME = '季節'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -77,6 +78,14 @@ function getCoverUrl(page: any): string | null {
 function getIconEmoji(page: any): string | null {
   const i = page?.icon
   return i?.type === 'emoji' ? (i.emoji ?? null) : null
+}
+
+// multi_select / select のどちらでも名前の配列として取り出す
+function getNameList(prop: any): string[] {
+  if (!prop) return []
+  if (prop.type === 'multi_select') return (prop.multi_select ?? []).map((o: any) => o.name)
+  if (prop.type === 'select') return prop.select?.name ? [prop.select.name] : []
+  return []
 }
 
 function findTitlePropName(properties: Record<string, any>) {
@@ -167,6 +176,49 @@ serve(async (req) => {
       } while (cursor)
 
       results.sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+      return json({ results })
+    }
+
+    // 発掘モード: 全レシピを評価・季節つきで返す。
+    // 「どれが埋もれているか」の判定は、Notionの「最後に食べた日」が
+    // ほとんど未入力のため使えない。実際の調理履歴(Supabaseのmeals)と
+    // 突き合わせる必要があるので、ここでは素材だけ返してスコアは画面側で計算する。
+    if (mode === 'discover') {
+      const results: any[] = []
+      let cursor: string | undefined = undefined
+      do {
+        const res = await fetch(
+          `https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}/query`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${NOTION_TOKEN}`,
+              'Notion-Version': NOTION_VERSION,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              page_size: 100,
+              ...(cursor ? { start_cursor: cursor } : {}),
+            }),
+          }
+        )
+        const data = await res.json()
+        if (!res.ok) return json({ error: data }, res.status)
+        for (const page of data.results ?? []) {
+          const name = titleProp ? getPlainText(page.properties[titleProp]) : ''
+          if (!name) continue
+          results.push({
+            id: page.id,
+            name,
+            url: page.url,
+            categories: getNameList(page.properties[CATEGORY_PROP_NAME]),
+            rating: getPlainText(page.properties[RATING_PROP_NAME]),
+            seasons: getNameList(page.properties[SEASON_PROP_NAME]),
+            ...(withCover ? { cover: getCoverUrl(page), emoji: getIconEmoji(page) } : {}),
+          })
+        }
+        cursor = data.has_more ? data.next_cursor : undefined
+      } while (cursor)
       return json({ results })
     }
 

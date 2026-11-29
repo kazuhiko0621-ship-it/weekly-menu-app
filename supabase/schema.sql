@@ -161,3 +161,53 @@ create policy "allow all for authenticated users" on meals
   for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
+
+-- ===========================================================
+-- 「いつもの人の新作」(YouTube新着)用のテーブル
+-- ===========================================================
+-- レシピに登録されたYouTube URLから自動で抽出したチャンネル。
+-- 手で登録する必要はなく、daily-sync が作る。
+create table if not exists youtube_channels (
+  channel_id text primary key,
+  title text not null,
+  uploads_playlist_id text,
+  recipe_count integer not null default 0,   -- そのチャンネル由来のレシピ数(並び順に使う)
+  enabled boolean not null default true,     -- falseにすると新着を取りにいかない
+  updated_at timestamptz not null default now()
+);
+
+-- 新着動画のキャッシュ。画面はこのテーブルだけを読むので表示は即座。
+-- YouTube APIを叩くのは1日1回の daily-sync だけ。
+create table if not exists youtube_videos (
+  video_id text primary key,
+  channel_id text not null references youtube_channels(channel_id) on delete cascade,
+  title text not null,
+  thumbnail_url text,
+  published_at timestamptz not null,
+  fetched_at timestamptz not null default now()
+);
+
+create index if not exists youtube_videos_published_idx
+  on youtube_videos (published_at desc);
+
+-- 「興味なし」で閉じた動画。再取得しても再表示しない。
+create table if not exists youtube_dismissed (
+  video_id text primary key,
+  dismissed_at timestamptz not null default now()
+);
+
+alter table youtube_channels enable row level security;
+alter table youtube_videos enable row level security;
+alter table youtube_dismissed enable row level security;
+
+drop policy if exists "allow all for authenticated users" on youtube_channels;
+create policy "allow all for authenticated users" on youtube_channels
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+
+drop policy if exists "allow all for authenticated users" on youtube_videos;
+create policy "allow all for authenticated users" on youtube_videos
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+
+drop policy if exists "allow all for authenticated users" on youtube_dismissed;
+create policy "allow all for authenticated users" on youtube_dismissed
+  for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
