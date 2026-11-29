@@ -144,8 +144,7 @@ export default function NewVideosScreen() {
         <div className="channel-panel">
           {active.length === 0 && hidden.length === 0 ? (
             <p className="m3-supporting-text">
-              まだチャンネルがありません。NotionのレシピにYouTubeのURLが入っていると翌朝の同期で自動追加されます。
-              下の欄から手動で追加することもできます。
+              まだチャンネルがありません。下の欄にYouTubeのチャンネルURLや動画URLを貼って追加してください。
             </p>
           ) : (
             active.map((c) => (
@@ -154,19 +153,14 @@ export default function NewVideosScreen() {
                   <input type="checkbox" checked onChange={() => toggleChannel(c)} />
                   <span className="channel-name">{c.title}</span>
                 </label>
-                <span className="channel-count">
-                  {c.source === 'manual' ? '手動' : `レシピ${c.recipe_count}件`}
-                </span>
-                {c.source === 'manual' && (
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn-danger icon-btn-sm"
-                    onClick={() => handleDeleteChannel(c)}
-                    aria-label="削除"
-                  >
-                    <DeleteIcon />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="icon-btn icon-btn-danger icon-btn-sm"
+                  onClick={() => handleDeleteChannel(c)}
+                  aria-label="削除"
+                >
+                  <DeleteIcon />
+                </button>
               </div>
             ))
           )}
@@ -187,16 +181,14 @@ export default function NewVideosScreen() {
                       <input type="checkbox" checked={false} onChange={() => toggleChannel(c)} />
                       <span className="channel-name">{c.title}</span>
                     </label>
-                    {c.source === 'manual' && (
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-danger icon-btn-sm"
-                        onClick={() => handleDeleteChannel(c)}
-                        aria-label="削除"
-                      >
-                        <DeleteIcon />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-danger icon-btn-sm"
+                      onClick={() => handleDeleteChannel(c)}
+                      aria-label="削除"
+                    >
+                      <DeleteIcon />
+                    </button>
                   </div>
                 ))}
             </>
@@ -223,8 +215,8 @@ export default function NewVideosScreen() {
             </button>
           </div>
           <p className="m3-supporting-text">
-            レシピ由来のチャンネルは翌朝の同期で戻るため、チェックを外して非表示にします。
-            手動で追加したものは削除できます。
+            チェックを外すと新着を取りにいかなくなります(あとで戻せます)。
+            ゴミ箱は一覧から完全に削除します。Notionのレシピとは連動しません。
           </p>
         </div>
       )}

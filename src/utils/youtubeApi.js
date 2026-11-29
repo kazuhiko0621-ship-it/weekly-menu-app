@@ -26,13 +26,11 @@ export async function fetchNewVideos() {
     }))
 }
 
+// チャンネル一覧はNotionとは切り離された手動管理。探しやすいよう名前順。
 export async function fetchChannels() {
-  const { data, error } = await supabase
-    .from('youtube_channels')
-    .select('*')
-    .order('recipe_count', { ascending: false })
+  const { data, error } = await supabase.from('youtube_channels').select('*')
   if (error) throw error
-  return data ?? []
+  return (data ?? []).sort((a, b) => a.title.localeCompare(b.title, 'ja'))
 }
 
 // チャンネル単位で新着を出す/出さないを切り替える。
@@ -48,14 +46,10 @@ export async function setChannelEnabled(channelId, enabled) {
   }
 }
 
-// 手動追加したチャンネルだけ完全に削除できる。
-// レシピ由来のものは翌日の同期で復活するため、削除ではなくオフで隠す。
+// チャンネルを完全に削除する(動画キャッシュもカスケードで消える)。
+// Notionとは切り離されているので、日次同期で復活することはない。
 export async function deleteChannel(channelId) {
-  const { error } = await supabase
-    .from('youtube_channels')
-    .delete()
-    .eq('channel_id', channelId)
-    .eq('source', 'manual')
+  const { error } = await supabase.from('youtube_channels').delete().eq('channel_id', channelId)
   if (error) throw error
 }
 

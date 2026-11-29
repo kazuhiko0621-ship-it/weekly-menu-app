@@ -3,8 +3,9 @@
 // 1日1回 GitHub Actions から呼ばれ、2つの仕事をする。
 //
 //   1. 「いつもの人の新作」のキャッシュ更新
-//      レシピに登録されたYouTube URLからチャンネルを自動抽出し、
-//      各チャンネルの新着動画を youtube_videos に保存する。
+//      youtube_channels に登録済み(かつ有効)なチャンネルの新着動画を
+//      youtube_videos に保存する。チャンネル一覧はNotionとは切り離されており、
+//      画面から手動で管理する(ここでは増減させない)。
 //      画面はこのテーブルだけを読むので、表示は即座かつAPIを消費しない。
 //
 //   2. Notionの「最後に食べた日」の書き戻し
@@ -12,7 +13,7 @@
 //      Notionのレシピページへ最終調理日を書き戻す。
 //      (Notion側は手入力のため136件中107件が空、という状態の解消)
 //
-// YouTube APIのクォータ消費は1日あたり15ユニット前後。既定枠は10,000なので
+// YouTube APIのクォータ消費は有効チャンネル数ぶん(1チャンネル1ユニット)。既定枠は10,000なので
 // 実質無料。search.list(1日100回の別枠)は使っていない。
 //
 // 必要な secrets:
@@ -35,7 +36,6 @@ const NOTION_VERSION = '2022-06-28'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
-const URL_PROP_NAME = 'URL'
 const LAST_EATEN_PROP_NAME = '最後に食べた日'
 
 // 1チャンネルあたり何本の新着を保持するか
@@ -54,34 +54,6 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
-}
-
-// https://www.youtube.com/watch?v=XXXX / https://youtu.be/XXXX の両方から動画IDを取る
-function extractVideoId(url: string): string | null {
-  if (!url) return null
-  try {
-    const u = new URL(url)
-    if (u.hostname.includes('youtu.be')) {
-      const id = u.pathname.replace(/^\//, '').split('/')[0]
-      return id || null
-    }
-    if (u.hostname.includes('youtube.com')) {
-      const v = u.searchParams.get('v')
-      if (v) return v
-      // /shorts/XXXX や /embed/XXXX の形式
-      const m = u.pathname.match(/\/(shorts|embed|v)\/([^/?]+)/)
-      if (m) return m[2]
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
-  return out
 }
 
 async function youtube(path: string, params: Record<string, string>) {
@@ -107,97 +79,50 @@ async function notion(path: string, init: RequestInit = {}) {
   return data
 }
 
-// レシピDBを全件走査して、URLプロパティに入っているYouTube動画IDを集める
-async function collectRecipeVideoIds(): Promise<string[]> {
-  const ids: string[] = []
-  let cursor: string | undefined = undefined
-  do {
-    const data = await notion(`databases/${NOTION_DATABASE_ID}/query`, {
-      method: 'POST',
-      body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
-    })
-    for (const page of data.results ?? []) {
-      const prop = page.properties?.[URL_PROP_NAME]
-      const url = prop?.type === 'url' ? prop.url : null
-      const id = url ? extractVideoId(url) : null
-      if (id) ids.push(id)
-    }
-    cursor = data.has_more ? data.next_cursor : undefined
-  } while (cursor)
-  return ids
-}
-
 // --- 1. YouTube新着キャッシュの更新 ---
 async function syncYoutube(supabase: any) {
   if (!YOUTUBE_API_KEY) return { skipped: 'YOUTUBE_API_KEY が未設定' }
 
-  const videoIds = await collectRecipeVideoIds()
-  if (videoIds.length === 0) return { channels: 0, videos: 0, note: 'YouTube由来のレシピなし' }
-
-  // 動画IDからチャンネルを逆引きする。videos.list は50件まとめて1ユニット。
-  const channelCount = new Map<string, { title: string; count: number }>()
-  for (const group of chunk(Array.from(new Set(videoIds)), 50)) {
-    const data = await youtube('videos', { part: 'snippet', id: group.join(',') })
-    for (const item of data.items ?? []) {
-      const cid = item.snippet?.channelId
-      if (!cid) continue
-      const cur = channelCount.get(cid)
-      if (cur) cur.count += 1
-      else channelCount.set(cid, { title: item.snippet.channelTitle ?? '(不明)', count: 1 })
-    }
-  }
-  if (channelCount.size === 0) return { channels: 0, videos: 0 }
-
-  // 各チャンネルのアップロード用プレイリストIDを取る(50件まとめて1ユニット)
-  const uploads = new Map<string, string>()
-  for (const group of chunk(Array.from(channelCount.keys()), 50)) {
-    const data = await youtube('channels', { part: 'contentDetails', id: group.join(',') })
-    for (const item of data.items ?? []) {
-      const pid = item.contentDetails?.relatedPlaylists?.uploads
-      if (pid) uploads.set(item.id, pid)
-    }
-  }
-
-  // チャンネルを登録。enabled は既存値を保つため、ここでは更新対象に含めない。
-  const channelRows = Array.from(channelCount.entries()).map(([channel_id, v]) => ({
-    channel_id,
-    title: v.title,
-    uploads_playlist_id: uploads.get(channel_id) ?? null,
-    recipe_count: v.count,
-    updated_at: new Date().toISOString(),
-  }))
-  await supabase.from('youtube_channels').upsert(channelRows, { onConflict: 'channel_id' })
-
-  // 無効化されていないチャンネルだけ新着を取りにいく
-  const { data: enabledRows } = await supabase
+  // チャンネル一覧はNotionから作らない。画面で管理されたものをそのまま使う。
+  const { data: enabledRows, error } = await supabase
     .from('youtube_channels')
     .select('channel_id, uploads_playlist_id')
     .eq('enabled', true)
+  if (error) throw error
+  if (!enabledRows || enabledRows.length === 0) {
+    return { channels: 0, videos: 0, note: '有効なチャンネルなし' }
+  }
 
   const since = new Date(Date.now() - NEW_WITHIN_DAYS * 86400000)
   const videoRows: any[] = []
-  for (const row of enabledRows ?? []) {
+  let failed = 0
+  for (const row of enabledRows) {
     if (!row.uploads_playlist_id) continue
-    // playlistItems.list は1ユニット。search.list(1日100回の別枠)を避けるため、こちらを使う。
-    const data = await youtube('playlistItems', {
-      part: 'snippet',
-      playlistId: row.uploads_playlist_id,
-      maxResults: String(VIDEOS_PER_CHANNEL),
-    })
-    for (const item of data.items ?? []) {
-      const s = item.snippet
-      const vid = s?.resourceId?.videoId
-      if (!vid || !s?.publishedAt) continue
-      if (new Date(s.publishedAt) < since) continue
-      videoRows.push({
-        video_id: vid,
-        channel_id: row.channel_id,
-        title: s.title ?? '',
-        thumbnail_url:
-          s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? null,
-        published_at: s.publishedAt,
-        fetched_at: new Date().toISOString(),
+    try {
+      // playlistItems.list は1ユニット。search.list(1日100回の別枠)は使わない。
+      const data = await youtube('playlistItems', {
+        part: 'snippet',
+        playlistId: row.uploads_playlist_id,
+        maxResults: String(VIDEOS_PER_CHANNEL),
       })
+      for (const item of data.items ?? []) {
+        const s = item.snippet
+        const vid = s?.resourceId?.videoId
+        if (!vid || !s?.publishedAt) continue
+        if (new Date(s.publishedAt) < since) continue
+        videoRows.push({
+          video_id: vid,
+          channel_id: row.channel_id,
+          title: s.title ?? '',
+          thumbnail_url: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? null,
+          published_at: s.publishedAt,
+          fetched_at: new Date().toISOString(),
+        })
+      }
+    } catch (e) {
+      // 1チャンネル失敗しても残りは取る(チャンネル削除・非公開化などを想定)
+      failed += 1
+      console.error('playlistItems failed', row.channel_id, e)
     }
   }
 
@@ -205,10 +130,18 @@ async function syncYoutube(supabase: any) {
     await supabase.from('youtube_videos').upsert(videoRows, { onConflict: 'video_id' })
   }
 
-  // 古くなった動画は消す(テーブルを無限に太らせない)
+  // 古くなった動画と、無効化されたチャンネルの動画は消す
   await supabase.from('youtube_videos').delete().lt('published_at', since.toISOString())
+  const { data: offRows } = await supabase
+    .from('youtube_channels')
+    .select('channel_id')
+    .eq('enabled', false)
+  const offIds = (offRows ?? []).map((r: any) => r.channel_id)
+  if (offIds.length > 0) {
+    await supabase.from('youtube_videos').delete().in('channel_id', offIds)
+  }
 
-  return { channels: channelRows.length, videos: videoRows.length }
+  return { channels: enabledRows.length, videos: videoRows.length, failed }
 }
 
 // --- 2. Notionの「最後に食べた日」書き戻し ---
