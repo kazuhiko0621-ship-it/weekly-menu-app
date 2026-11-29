@@ -165,17 +165,16 @@ create policy "allow all for authenticated users" on meals
 -- ===========================================================
 -- 「いつもの人の新作」(YouTube新着)用のテーブル
 -- ===========================================================
--- レシピに登録されたYouTube URLから自動で抽出したチャンネル。
--- 手で登録する必要はなく、daily-sync が作る。
+-- 「新作」を見たいYouTubeチャンネル。Notionのレシピとは連動しない独立した一覧で、
+-- アプリの「新作」タブから追加・削除・オンオフする。
+-- (初期データは、導入時にレシピのURLから一度だけ自動抽出したもの)
 create table if not exists youtube_channels (
   channel_id text primary key,
   title text not null,
   uploads_playlist_id text,
-  recipe_count integer not null default 0,   -- そのチャンネル由来のレシピ数(並び順に使う)
+  recipe_count integer not null default 0,   -- 初期抽出時のレシピ数(参考値。以後更新されない)
   enabled boolean not null default true,     -- falseにすると新着を取りにいかない
-  -- 'recipe' = レシピのURLから自動抽出(消しても日次同期で復活するのでenabledで隠す)
-  -- 'manual' = 画面から手動追加(完全に削除できる)
-  source text not null default 'recipe',
+  source text not null default 'manual',     -- 出自(現在はすべて手動管理)
   updated_at timestamptz not null default now()
 );
 
