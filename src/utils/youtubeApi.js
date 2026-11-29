@@ -70,3 +70,14 @@ export async function dismissVideo(videoId) {
   const { error } = await supabase.from('youtube_dismissed').upsert({ video_id: videoId })
   if (error) throw error
 }
+
+// いま表示されているぶんをまとめて既読にする。
+// 同期は毎回「各チャンネルの最新5本・直近60日」を取り直すため、
+// これを押さないと一度見た動画も残り続ける。押せば以後は差分だけが並ぶ。
+export async function dismissVideos(videoIds) {
+  if (!videoIds || videoIds.length === 0) return
+  const { error } = await supabase
+    .from('youtube_dismissed')
+    .upsert(videoIds.map((video_id) => ({ video_id })))
+  if (error) throw error
+}

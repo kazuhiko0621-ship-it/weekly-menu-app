@@ -1771,3 +1771,6 @@ button { font-family: var(--font-sans); }
   .video-thumb { width: 168px; }
   .video-title { font-size: 15px; }
 }
+
+/* 新作タブのヘッダ右側(すべて既読 / チャンネル) */
+.videos-head-actions { display: flex; gap: 6px; flex-shrink: 0; }

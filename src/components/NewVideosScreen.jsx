@@ -7,6 +7,7 @@ import {
   deleteChannel,
   addChannel,
   dismissVideo,
+  dismissVideos,
 } from '../utils/youtubeApi.js'
 import { insertWishlistItem } from '../utils/wishlistApi.js'
 
@@ -58,6 +59,23 @@ export default function NewVideosScreen() {
     } catch (e) {
       console.error(e)
       setNote('追加に失敗しました')
+    }
+  }
+
+  // 表示中をまとめて既読にする。以後この一覧には差分だけが並ぶ。
+  async function handleReadAll() {
+    if (videos.length === 0) return
+    if (!window.confirm(`表示中の${videos.length}件を既読にしますか？\n以後は新しく公開されたものだけが並びます。`))
+      return
+    const ids = videos.map((v) => v.video_id)
+    setVideos([])
+    try {
+      await dismissVideos(ids)
+      setNote(`${ids.length}件を既読にしました`)
+    } catch (e) {
+      console.error(e)
+      setNote('既読にできませんでした')
+      load()
     }
   }
 
@@ -125,13 +143,20 @@ export default function NewVideosScreen() {
     <div className="videos-view">
       <div className="results-area-head discover-head">
         <p className="area-label">{videos.length > 0 ? `新着 ${videos.length}件` : '新着なし'}</p>
-        <button
-          type="button"
-          className={showChannels ? 'view-toggle-btn active' : 'view-toggle-btn'}
-          onClick={() => setShowChannels((s) => !s)}
-        >
-          チャンネル{active.length > 0 ? `(${active.length})` : ''}
-        </button>
+        <div className="videos-head-actions">
+          {videos.length > 0 && (
+            <button type="button" className="view-toggle-btn" onClick={handleReadAll}>
+              すべて既読
+            </button>
+          )}
+          <button
+            type="button"
+            className={showChannels ? 'view-toggle-btn active' : 'view-toggle-btn'}
+            onClick={() => setShowChannels((s) => !s)}
+          >
+            チャンネル{active.length > 0 ? `(${active.length})` : ''}
+          </button>
+        </div>
       </div>
 
       {note && (
