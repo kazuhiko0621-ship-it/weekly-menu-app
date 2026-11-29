@@ -232,17 +232,33 @@ async function syncLastEaten(supabase: any) {
   }
   if (latest.size === 0) return { updated: 0 }
 
+  // 現在値はページを1件ずつGETせず、DB全体を1回走査して集める。
+  // 1件ずつだと初回に100回以上Notionを叩くことになり、レート制限(約3req/秒)に当たる。
+  const currentById = new Map<string, string | null>()
+  let cursor: string | undefined = undefined
+  do {
+    const data = await notion(`databases/${NOTION_DATABASE_ID}/query`, {
+      method: 'POST',
+      body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
+    })
+    for (const page of data.results ?? []) {
+      currentById.set(page.id, page.properties?.[LAST_EATEN_PROP_NAME]?.date?.start ?? null)
+    }
+    cursor = data.has_more ? data.next_cursor : undefined
+  } while (cursor)
+
   let updated = 0
   let skipped = 0
+  let failed = 0
   for (const [pageId, date] of latest) {
+    // 既に同じ日付以降が入っていれば書き換えない。
+    // 初回は大量に更新が走るが、2回目以降はほぼ全件ここで止まる。
+    const cur = currentById.get(pageId)
+    if (cur && cur >= date) {
+      skipped += 1
+      continue
+    }
     try {
-      // 既に同じ日付以降が入っていれば書き換えない(無駄な更新を避ける)
-      const page = await notion(`pages/${pageId}`)
-      const cur = page.properties?.[LAST_EATEN_PROP_NAME]?.date?.start ?? null
-      if (cur && cur >= date) {
-        skipped += 1
-        continue
-      }
       await notion(`pages/${pageId}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -250,12 +266,15 @@ async function syncLastEaten(supabase: any) {
         }),
       })
       updated += 1
+      // Notionのレート制限は平均3req/秒。余裕をもって間隔を空ける。
+      await new Promise((r) => setTimeout(r, 350))
     } catch (e) {
-      // 1件失敗しても全体は止めない(ページ削除済みなどを想定)
+      // 1件失敗しても全体は止めない(ページ削除済みなどを想定)。翌日の実行で再試行される。
+      failed += 1
       console.error('last-eaten update failed', pageId, e)
     }
   }
-  return { updated, skipped }
+  return { updated, skipped, failed }
 }
 
 serve(async (req) => {

@@ -1,9 +1,12 @@
 // Supabase Edge Function: notion-search
 //
-// 3つのモードで動作する:
-//   mode: "meta"   → タイトル列名、「カテゴリー」「評価」列の選択肢一覧を返す
-//   mode: "bento"  → 「弁当」チェックボックスがONのレシピを全件返す
+// 4つのモードで動作する:
+//   mode: "meta"     → タイトル列名、「カテゴリー」「評価」列の選択肢一覧を返す
+//   mode: "bento"    → 「弁当」チェックボックスがONのレシピを全件返す
+//   mode: "discover" → 全レシピを評価・季節つきで返す(発掘タブ用)
 //   mode: "search"(既定) → タイトル部分一致 + カテゴリー/評価での絞り込み検索
+//
+// どのモードも withCover: true を付けるとページカバー(写真)のURLも返す。
 //
 // 事前に以下の secrets を設定してください:
 //   supabase secrets set NOTION_TOKEN=secret_xxx NOTION_DATABASE_ID=xxxxxxxx
