@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { DeleteIcon } from './ActionIcons.jsx'
-import { fetchNewVideos, fetchChannels, setChannelEnabled, dismissVideo } from '../utils/youtubeApi.js'
+import {
+  fetchNewVideos,
+  fetchChannels,
+  setChannelEnabled,
+  deleteChannel,
+  addChannel,
+  dismissVideo,
+} from '../utils/youtubeApi.js'
 import { insertWishlistItem } from '../utils/wishlistApi.js'
 
 // 「新作」タブ。レシピに登録したYouTube URLから自動で割り出した
 // 「いつも参考にしているチャンネル」の新着動画を出す。
 //
 // 表示はSupabaseのキャッシュを読むだけ。YouTube APIを叩くのは
-// 1日1回のdaily-syncのみなので、ここを何度開いてもクォータは減らない。
+// 1日1回のdaily-syncと、チャンネルを手動追加したときだけ。
 
 function formatDate(iso) {
   const d = new Date(iso)
@@ -22,6 +29,9 @@ export default function NewVideosScreen() {
   const [videos, setVideos] = useState(undefined)
   const [channels, setChannels] = useState([])
   const [showChannels, setShowChannels] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
+  const [addInput, setAddInput] = useState('')
+  const [adding, setAdding] = useState(false)
   const [note, setNote] = useState(null)
 
   function load() {
@@ -37,6 +47,9 @@ export default function NewVideosScreen() {
   }
 
   useEffect(load, [])
+
+  const active = useMemo(() => channels.filter((c) => c.enabled), [channels])
+  const hidden = useMemo(() => channels.filter((c) => !c.enabled), [channels])
 
   async function handleWishlist(v) {
     try {
@@ -65,10 +78,44 @@ export default function NewVideosScreen() {
     )
     try {
       await setChannelEnabled(c.channel_id, next)
+    } catch (e) {
+      console.error(e)
+    } finally {
+      load()
+    }
+  }
+
+  async function handleDeleteChannel(c) {
+    if (!window.confirm(`「${c.title}」を削除しますか？`)) return
+    try {
+      await deleteChannel(c.channel_id)
+      setNote(`「${c.title}」を削除しました`)
+    } catch (e) {
+      console.error(e)
+      setNote('削除に失敗しました')
+    } finally {
+      load()
+    }
+  }
+
+  async function handleAdd() {
+    const input = addInput.trim()
+    if (!input || adding) return
+    setAdding(true)
+    try {
+      const res = await addChannel(input)
+      setAddInput('')
+      setNote(
+        res.channel.alreadyExisted
+          ? `「${res.channel.title}」は登録済みです（新着を取り直しました）`
+          : `「${res.channel.title}」を追加しました（新着${res.videos}件）`
+      )
       load()
     } catch (e) {
       console.error(e)
-      load()
+      setNote(e.message || '追加に失敗しました')
+    } finally {
+      setAdding(false)
     }
   }
 
@@ -77,15 +124,13 @@ export default function NewVideosScreen() {
   return (
     <div className="videos-view">
       <div className="results-area-head discover-head">
-        <p className="area-label">
-          {videos.length > 0 ? `新着 ${videos.length}件` : '新着なし'}
-        </p>
+        <p className="area-label">{videos.length > 0 ? `新着 ${videos.length}件` : '新着なし'}</p>
         <button
           type="button"
-          className="view-toggle-btn"
+          className={showChannels ? 'view-toggle-btn active' : 'view-toggle-btn'}
           onClick={() => setShowChannels((s) => !s)}
         >
-          チャンネル{channels.length > 0 ? `(${channels.length})` : ''}
+          チャンネル{active.length > 0 ? `(${active.length})` : ''}
         </button>
       </div>
 
@@ -97,24 +142,90 @@ export default function NewVideosScreen() {
 
       {showChannels && (
         <div className="channel-panel">
-          {channels.length === 0 ? (
+          {active.length === 0 && hidden.length === 0 ? (
             <p className="m3-supporting-text">
-              まだチャンネルが登録されていません。Notionのレシピに YouTube の URL が入っていると、
-              翌日の同期で自動的に追加されます。
+              まだチャンネルがありません。NotionのレシピにYouTubeのURLが入っていると翌朝の同期で自動追加されます。
+              下の欄から手動で追加することもできます。
             </p>
           ) : (
-            channels.map((c) => (
-              <label className="channel-row" key={c.channel_id}>
-                <input
-                  type="checkbox"
-                  checked={c.enabled}
-                  onChange={() => toggleChannel(c)}
-                />
-                <span className="channel-name">{c.title}</span>
-                <span className="channel-count">レシピ{c.recipe_count}件</span>
-              </label>
+            active.map((c) => (
+              <div className="channel-row" key={c.channel_id}>
+                <label className="channel-label">
+                  <input type="checkbox" checked onChange={() => toggleChannel(c)} />
+                  <span className="channel-name">{c.title}</span>
+                </label>
+                <span className="channel-count">
+                  {c.source === 'manual' ? '手動' : `レシピ${c.recipe_count}件`}
+                </span>
+                {c.source === 'manual' && (
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-danger icon-btn-sm"
+                    onClick={() => handleDeleteChannel(c)}
+                    aria-label="削除"
+                  >
+                    <DeleteIcon />
+                  </button>
+                )}
+              </div>
             ))
           )}
+
+          {hidden.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="channel-hidden-toggle"
+                onClick={() => setShowHidden((s) => !s)}
+              >
+                {showHidden ? '▾' : '▸'} 非表示のチャンネル（{hidden.length}）
+              </button>
+              {showHidden &&
+                hidden.map((c) => (
+                  <div className="channel-row channel-row-off" key={c.channel_id}>
+                    <label className="channel-label">
+                      <input type="checkbox" checked={false} onChange={() => toggleChannel(c)} />
+                      <span className="channel-name">{c.title}</span>
+                    </label>
+                    {c.source === 'manual' && (
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-danger icon-btn-sm"
+                        onClick={() => handleDeleteChannel(c)}
+                        aria-label="削除"
+                      >
+                        <DeleteIcon />
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </>
+          )}
+
+          <div className="channel-add">
+            <input
+              className="m3-text-field"
+              type="text"
+              value={addInput}
+              placeholder="YouTubeのチャンネルURL / @ハンドル / 動画URL"
+              onChange={(e) => setAddInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleAdd()
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={adding || !addInput.trim()}
+              onClick={handleAdd}
+            >
+              {adding ? '追加中…' : '追加'}
+            </button>
+          </div>
+          <p className="m3-supporting-text">
+            レシピ由来のチャンネルは翌朝の同期で戻るため、チェックを外して非表示にします。
+            手動で追加したものは削除できます。
+          </p>
         </div>
       )}
 

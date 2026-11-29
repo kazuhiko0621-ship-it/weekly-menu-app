@@ -173,6 +173,9 @@ create table if not exists youtube_channels (
   uploads_playlist_id text,
   recipe_count integer not null default 0,   -- そのチャンネル由来のレシピ数(並び順に使う)
   enabled boolean not null default true,     -- falseにすると新着を取りにいかない
+  -- 'recipe' = レシピのURLから自動抽出(消しても日次同期で復活するのでenabledで隠す)
+  -- 'manual' = 画面から手動追加(完全に削除できる)
+  source text not null default 'recipe',
   updated_at timestamptz not null default now()
 );
 
