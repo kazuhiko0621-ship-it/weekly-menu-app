@@ -124,10 +124,9 @@ serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
-    // 既にレシピ由来で登録済みなら source は上書きしない(日次同期の管理下に残す)
     const { data: existing } = await supabase
       .from('youtube_channels')
-      .select('channel_id, source')
+      .select('channel_id')
       .eq('channel_id', id)
       .maybeSingle()
 
@@ -138,7 +137,6 @@ serve(async (req) => {
         uploads_playlist_id: uploads,
         enabled: true,
         updated_at: new Date().toISOString(),
-        ...(existing ? {} : { source: 'manual', recipe_count: 0 }),
       },
       { onConflict: 'channel_id' }
     )
