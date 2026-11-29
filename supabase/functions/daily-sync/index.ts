@@ -40,8 +40,9 @@ const LAST_EATEN_PROP_NAME = '最後に食べた日'
 
 // 1チャンネルあたり何本の新着を保持するか
 const VIDEOS_PER_CHANNEL = 5
-// 何日前までの動画を「新作」とみなすか
-const NEW_WITHIN_DAYS = 60
+// 何日前までの動画を「新作」とみなすか。
+// この日数を過ぎた動画はキャッシュから削除する(DBを無制限に太らせないため)。
+const NEW_WITHIN_DAYS = 30
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -141,7 +142,18 @@ async function syncYoutube(supabase: any) {
     await supabase.from('youtube_videos').delete().in('channel_id', offIds)
   }
 
-  return { channels: enabledRows.length, videos: videoRows.length, failed }
+  // 既読記録は押すたびに増え続けるので、もう再表示されえないぶんを掃除する。
+  // (保持期間を過ぎ、かつ動画キャッシュにも残っていないもの)
+  const { data: pruned } = await supabase.rpc('prune_youtube_dismissed', {
+    retain_days: NEW_WITHIN_DAYS,
+  })
+
+  return {
+    channels: enabledRows.length,
+    videos: videoRows.length,
+    failed,
+    prunedDismissed: pruned ?? 0,
+  }
 }
 
 // --- 2. Notionの「最後に食べた日」書き戻し ---

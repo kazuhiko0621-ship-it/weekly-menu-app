@@ -213,3 +213,28 @@ create policy "allow all for authenticated users" on youtube_videos
 drop policy if exists "allow all for authenticated users" on youtube_dismissed;
 create policy "allow all for authenticated users" on youtube_dismissed
   for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+
+-- 既読記録は押すたびに増え続けるため、不要になった分を日次同期で掃除する。
+-- 保持期間を過ぎ、かつ動画キャッシュにも残っていないものだけを消すので、
+-- 同期で取り直されて再表示されることはない。
+create or replace function prune_youtube_dismissed(retain_days integer default 30)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  removed integer;
+begin
+  with gone as (
+    delete from youtube_dismissed d
+    where d.dismissed_at < now() - make_interval(days => retain_days)
+      and not exists (
+        select 1 from youtube_videos v where v.video_id = d.video_id
+      )
+    returning 1
+  )
+  select count(*) into removed from gone;
+  return removed;
+end;
+$$;

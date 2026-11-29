@@ -23,7 +23,7 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
 const VIDEOS_PER_CHANNEL = 5
-const NEW_WITHIN_DAYS = 60
+const NEW_WITHIN_DAYS = 30
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
