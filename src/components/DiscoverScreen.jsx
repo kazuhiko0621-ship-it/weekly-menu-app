@@ -68,7 +68,7 @@ export default function DiscoverScreen({ onAdded }) {
       onAdded?.()
     } catch (e) {
       console.error(e)
-      setNote('追加に失敗しました')
+      setNote(`追加に失敗しました: ${e?.message ?? e}`)
     } finally {
       setSaving(false)
     }
@@ -85,7 +85,7 @@ export default function DiscoverScreen({ onAdded }) {
       setNote(`「${item.name}」を食べたいリストに追加しました`)
     } catch (e) {
       console.error(e)
-      setNote('追加に失敗しました')
+      setNote(`追加に失敗しました: ${e?.message ?? e}`)
     }
   }
 

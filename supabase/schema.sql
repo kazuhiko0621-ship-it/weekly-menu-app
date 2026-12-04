@@ -137,9 +137,15 @@ create table if not exists wishlist (
   notion_page_id text,
   notion_url text,
   place_id text,
-  source text not null default 'manual' check (source in ('notion','manual','history','dining')),
+  -- youtube は「新作」タブから入れたもの(notion_url に動画URLが入る)
+  source text not null default 'manual' check (source in ('notion','manual','history','dining','youtube')),
   created_at timestamptz not null default now()
 );
+
+-- 既に wishlist がある環境向け。CHECK制約に youtube を足す。
+alter table wishlist drop constraint if exists wishlist_source_check;
+alter table wishlist add constraint wishlist_source_check
+  check (source in ('notion','manual','history','dining','youtube'));
 
 alter table wishlist enable row level security;
 drop policy if exists "allow all for authenticated users" on wishlist;

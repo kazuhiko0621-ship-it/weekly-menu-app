@@ -58,7 +58,8 @@ export default function NewVideosScreen() {
       setNote(`「${v.title}」を食べたいリストに追加しました`)
     } catch (e) {
       console.error(e)
-      setNote('追加に失敗しました')
+      // 原因を握りつぶすと「動かない」としか分からなくなるので、理由をそのまま出す
+      setNote(`追加に失敗しました: ${e?.message ?? e}`)
     }
   }
 
