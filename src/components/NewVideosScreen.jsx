@@ -10,6 +10,7 @@ import {
   dismissVideos,
 } from '../utils/youtubeApi.js'
 import { insertWishlistItem } from '../utils/wishlistApi.js'
+import VideoRegisterSheet from './VideoRegisterSheet.jsx'
 
 // 「新作」タブ。レシピに登録したYouTube URLから自動で割り出した
 // 「いつも参考にしているチャンネル」の新着動画を出す。
@@ -34,6 +35,7 @@ export default function NewVideosScreen() {
   const [addInput, setAddInput] = useState('')
   const [adding, setAdding] = useState(false)
   const [note, setNote] = useState(null)
+  const [registering, setRegistering] = useState(null) // 献立+買い物の登録対象
 
   function load() {
     Promise.all([fetchNewVideos(), fetchChannels()])
@@ -276,8 +278,11 @@ export default function NewVideosScreen() {
               </span>
             </a>
             <div className="video-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setRegistering(v)}>
+                献立と買い物に登録
+              </button>
               <button type="button" className="btn btn-ghost" onClick={() => handleWishlist(v)}>
-                食べたいリストへ
+                食べたいへ
               </button>
               <button
                 type="button"
@@ -292,6 +297,17 @@ export default function NewVideosScreen() {
           </div>
         ))}
       </div>
+
+      {registering && (
+        <VideoRegisterSheet
+          video={registering}
+          onClose={() => setRegistering(null)}
+          onDone={(msg) => {
+            setRegistering(null)
+            setNote(msg)
+          }}
+        />
+      )}
     </div>
   )
 }

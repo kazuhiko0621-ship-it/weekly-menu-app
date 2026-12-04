@@ -6,7 +6,10 @@ import { supabase } from '../supabaseClient.js'
 export async function fetchNewVideos() {
   const [{ data: videos, error: ve }, { data: channels }, { data: dismissed }] =
     await Promise.all([
-      supabase.from('youtube_videos').select('*').order('published_at', { ascending: false }),
+      supabase
+        .from('youtube_videos')
+        .select('video_id, channel_id, title, thumbnail_url, published_at')
+        .order('published_at', { ascending: false }),
       supabase.from('youtube_channels').select('channel_id, title, recipe_count, enabled'),
       supabase.from('youtube_dismissed').select('video_id'),
     ])
@@ -27,6 +30,18 @@ export async function fetchNewVideos() {
 }
 
 // チャンネル一覧はNotionとは切り離された手動管理。探しやすいよう名前順。
+// 概要欄は長いので一覧では読まず、登録するときに1件だけ取りにいく。
+// (一覧で全件ぶん送ると外出時の通信量が増えるため)
+export async function fetchVideoDescription(videoId) {
+  const { data, error } = await supabase
+    .from('youtube_videos')
+    .select('description')
+    .eq('video_id', videoId)
+    .maybeSingle()
+  if (error) throw error
+  return data?.description ?? ''
+}
+
 export async function fetchChannels() {
   const { data, error } = await supabase.from('youtube_channels').select('*')
   if (error) throw error

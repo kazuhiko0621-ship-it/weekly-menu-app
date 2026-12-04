@@ -115,6 +115,9 @@ async function syncYoutube(supabase: any) {
           video_id: vid,
           channel_id: row.channel_id,
           title: s.title ?? '',
+          // 概要欄。材料の取り出し元にする。レスポンスに最初から含まれるので
+          // 保存してもAPIの消費は増えない。
+          description: s.description ?? '',
           thumbnail_url: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? null,
           published_at: s.publishedAt,
           fetched_at: new Date().toISOString(),

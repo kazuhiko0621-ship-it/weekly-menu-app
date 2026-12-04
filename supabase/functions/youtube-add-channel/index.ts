@@ -158,6 +158,7 @@ serve(async (req) => {
           video_id: s.resourceId.videoId,
           channel_id: id,
           title: s.title ?? '',
+          description: s.description ?? '',
           thumbnail_url: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? null,
           published_at: s.publishedAt,
           fetched_at: new Date().toISOString(),

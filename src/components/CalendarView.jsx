@@ -278,7 +278,15 @@ export default function CalendarView({ weekStart, onPrevWeek, onNextWeek, onEdit
                 const isEach = m.source === EACH_SOURCE
                 const isDining = m.source === 'dining'
                 const linkUrl = m.notion_url || (isDining && m.place_id ? mapsUrlForPlace(m.name, m.place_id) : null)
-                const icon = isDining ? '📍' : m.notion_url ? <NotionIcon /> : <ManualIcon />
+                // 動画から登録したものは notion_url にYouTubeのURLが入るので、
+                // source を先に見ないとNotionアイコンになってしまう
+                const icon = isDining
+                  ? '📍'
+                  : m.source === 'youtube'
+                    ? '▶️'
+                    : m.notion_url
+                      ? <NotionIcon />
+                      : <ManualIcon />
                 const isMovingThis = movingMeal?.id === m.id
                 return (
                   <div key={m.id} className={`cal-meal-row${isMovingThis ? ' is-moving' : ''}`}>

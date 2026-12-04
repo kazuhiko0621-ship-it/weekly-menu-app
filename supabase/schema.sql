@@ -8,7 +8,8 @@ create table if not exists meals (
   name text not null,
   notion_page_id text,
   notion_url text,
-  source text not null default 'manual' check (source in ('notion','manual','history','each','dining')),
+  -- youtube は「新作」タブから動画を見て登録したもの(notion_url に動画URL)
+  source text not null default 'manual' check (source in ('notion','manual','history','each','dining','youtube')),
   google_event_id text,
   place_id text,
   created_at timestamptz not null default now(),
@@ -23,7 +24,7 @@ alter table meals add column if not exists place_id text;
 
 -- 既存環境向け: sourceの許可値に "each"(各自) / "dining"(外食) を追加する(すでに反映済みでも安全に実行できる)
 alter table meals drop constraint if exists meals_source_check;
-alter table meals add constraint meals_source_check check (source in ('notion','manual','history','each','dining'));
+alter table meals add constraint meals_source_check check (source in ('notion','manual','history','each','dining','youtube'));
 
 -- 以前は「1日1コマにつき1レコード」の一意制約を付けていましたが、
 -- 同じ食事(朝/昼/夜)に複数レシピを登録できるようにするため撤廃しました。
@@ -190,6 +191,9 @@ create table if not exists youtube_videos (
   video_id text primary key,
   channel_id text not null references youtube_channels(channel_id) on delete cascade,
   title text not null,
+  -- 概要欄。ここから材料を取り出して買い物リストに入れる。
+  -- 一覧取得では select しない(長いので通信量を抑える。登録時に1件だけ読む)
+  description text,
   thumbnail_url text,
   published_at timestamptz not null,
   fetched_at timestamptz not null default now()
